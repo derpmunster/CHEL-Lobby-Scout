@@ -1,0 +1,40 @@
+{
+  "expo": {
+    "name": "Lobby Scout",
+    "slug": "lobby-scout",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#0D181E",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "bundler": "metro",
+      "output": "single"
+    },
+    "scheme": "lobbyscout",
+    "backgroundColor": "#0D181E",
+    "plugins": [
+      "expo-router",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Lobby Scout uses the camera to read player names in the lobby.",
+          "photosPermission": "Lobby Scout reads player names from the screenshot you choose.",
+          "microphonePermission": false
+        }
+      ],
+      "expo-sharing"
+    ]
+  }
+}
