@@ -3,8 +3,7 @@ import { Tabs } from 'expo-router';
 import { c } from '../../ui/theme';
 
 const TABS: [string, string, keyof typeof Ionicons.glyphMap][] = [
-  ['index', 'Scan', 'scan'], ['search', 'Search', 'search'], ['results', 'Results', 'list'],
-  ['rankings', 'Rankings', 'podium'], ['team', 'Team', 'people'],
+  ['index', 'Scout', 'scan'], ['clubs', 'Clubs', 'shield-outline'], ['results', 'Matches', 'list'], ['team', 'Team', 'people'],
 ];
 export default function Layout() {
   return (

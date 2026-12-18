@@ -1,97 +1,118 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { sampleSource as s } from '../src/data/sample';
-import { clubGames, deservedWin, gamePlan, headToHead, playerGrade, recordText, winEstimate } from '../src/lib/analysis';
+import { against, clubsMet, lastClubOf, nameKey, recordText, tally } from '../src/lib/analysis';
 import { closest, likelyClub, readLobby } from '../src/lib/lobby';
-import { emptyData, mergeData, parseData } from '../src/lib/store';
-import type { SavedResult } from '../src/lib/types';
+import { sync, toShared, waiting, type Server, type SharedGame } from '../src/lib/sharing';
+import { addTag, backupOf, deleteResult, emptyData, mergeData, parseData, saveResult } from '../src/lib/store';
+import type { AppData, SavedResult } from '../src/lib/types';
 
-const res = (o: Partial<SavedResult>): SavedResult => ({ id: 'a', clubId: 's1', opponentName: 'X', playedAt: 1, us: 1, them: 0, overtime: false, note: '', ...o });
+const game = (o: Partial<SavedResult> = {}): SavedResult => ({
+  id: 'a', club: 'Us', opponentName: 'Rivals', playedAt: 1e12, us: 2, them: 1, overtime: false, note: 'secret note', players: ['SecretTag'], own: true, shared: null, ...o,
+});
+const data = (o: Partial<AppData> = {}): AppData => ({ ...emptyData(), club: 'Us', ...o });
+const fake = () => {
+  const rows = new Map<string, SharedGame>();
+  const server: Server = {
+    upload: async (g) => g.forEach((x) => rows.set(x.id, x)), remove: async (ids) => ids.forEach((i) => rows.delete(i)),
+    removeAll: async () => rows.clear(), clubGames: async () => [],
+  };
+  return { rows, server };
+};
 
-test('sample matches add up', async () => {
-  for (const c of await s.searchClubs('')) {
-    assert.equal(c.recentMatches.length, 5);
-    for (const m of c.recentMatches) for (const side of [m.us, m.them]) {
-      assert.notEqual(m.us.clubId, m.them.clubId);
-      assert.notEqual(m.us.goals, m.them.goals);
-      const sum = (k: 'goals' | 'shots' | 'hits') => side.players.reduce((n, p) => n + p[k], 0);
-      assert.deepEqual([sum('goals'), sum('shots'), sum('hits')], [side.goals, side.shots, side.hits]);
-      const p = deservedWin(m);
-      assert.ok(p > 0 && p < 1);
-    }
+test('records count overtime losses and ignore case and spacing in names', () => {
+  const rs = [game({ id: '1' }), game({ id: '2', us: 1, them: 2, overtime: true, opponentName: ' rivals', playedAt: 2e12 }), game({ id: '3', us: 0, them: 4 }), game({ id: '4', opponentName: 'Other' })];
+  assert.equal(recordText(tally(against(rs, 'RIVALS '))), '1–1–1');
+  assert.deepEqual(clubsMet(rs).map((c) => c.games.length), [3, 1]);
+  assert.equal(against(rs, 'rivals')[0].id, '2');
+  assert.equal(lastClubOf([game({ opponentName: 'Old' }), game({ opponentName: 'New', playedAt: 2e12 })], 'secrettag'), 'New');
+});
+
+test('nothing is uploaded without a yes', async () => {
+  for (const sharing of ['unasked', 'off'] as const) {
+    const { rows, server } = fake();
+    await sync(data({ sharing, results: [game()] }), server);
+    assert.equal(rows.size, 0);
   }
-  const tags = (await s.searchPlayers('')).map((p) => p.gamertag);
-  assert.equal(new Set(tags).size, 56 + 2);
 });
 
-test('win estimate is symmetric and favours the better club', async () => {
-  const [best, worst] = [(await s.getClub('s4'))!, (await s.getClub('s10'))!];
-  assert.ok(winEstimate(best, worst) > 0.8);
-  assert.ok(Math.abs(winEstimate(best, worst) + winEstimate(worst, best) - 1) < 1e-9);
-  assert.equal(winEstimate(best, best), 0.5);
+test('only club names, score, overtime and date leave the phone', () => {
+  assert.deepEqual(Object.keys(toShared(game())).sort(), ['club', 'goals_against', 'goals_for', 'id', 'opponent', 'overtime', 'played_at']);
+  assert.ok(!/secret/i.test(JSON.stringify(toShared(game()))));
 });
 
-test('grades spread out and need enough games', async () => {
-  const all = await s.searchPlayers('');
-  assert.ok(new Set(all.map(playerGrade)).size >= 4);
-  const p = all.find((x) => x.skater)!;
-  assert.equal(playerGrade({ ...p, skater: { ...p.skater!, games: 3 } }), '–');
+test('teammates’ matches, nameless clubs and own-club games are never uploaded', () => {
+  const d = data({ sharing: 'on', results: [game({ id: '1', own: false }), game({ id: '2', club: ' ' }), game({ id: '3', opponentName: 'us' }), game({ id: '4' })] });
+  assert.deepEqual(waiting(d).map((r) => r.id), ['4']);
 });
 
-test('head-to-head counts overtime losses and matches by id, then name', () => {
-  const rs = [res({ id: '1' }), res({ id: '2', us: 1, them: 2, overtime: true, playedAt: 9 }), res({ id: '3', us: 0, them: 4 }),
-    res({ id: '4', clubId: 's2' }), res({ id: '5', clubId: null, opponentName: ' x ' })];
-  const h = headToHead(rs, { id: 's1', name: 'X' });
-  assert.equal(recordText(h), '2–1–1');
-  assert.equal(h.games[0].id, '2');
+test('uploads once, again after a shared detail changes, and not for a note', async () => {
+  const { rows, server } = fake();
+  let d = data({ sharing: 'on', results: [game()] });
+  d = (await sync(d, server))(d);
+  assert.equal(waiting(d).length, 0);
+  d = saveResult(d, game({ note: 'changed' }));
+  assert.equal(waiting(d).length, 0);
+  d = saveResult(d, game({ us: 5 }));
+  assert.equal(waiting(d).length, 1);
+  d = (await sync(d, server))(d);
+  assert.equal(rows.get('a')!.goals_for, 5);
+});
+
+test('deleting a shared match removes it online, even with sharing off or mid-upload', async () => {
+  const { rows, server } = fake();
+  let d = data({ sharing: 'on', results: [game()] });
+  d = (await sync(d, server))(d);
+  d = deleteResult({ ...d, sharing: 'off' }, 'a');
+  d = (await sync(d, server))(d);
+  assert.deepEqual([rows.size, d.toUnshare], [0, []]);
+
+  const before = data({ sharing: 'on', results: [game()] });
+  const apply = await sync(before, server);
+  assert.deepEqual(apply(deleteResult(before, 'a')).toUnshare, ['a']);
+  assert.deepEqual(deleteResult(before, 'a').toUnshare, []);
+});
+
+test('version 1 data loses the made-up clubs and keeps what was typed', () => {
+  const d = parseData(JSON.stringify({
+    version: 1, onboarded: true, myClub: { id: null, name: 'Us' }, teammates: ['Mate'],
+    notes: { 'club:s1': 'fake', 'club:name:rivals': 'real', 'player:x': 'note' },
+    results: [{ id: 'f', clubId: 's1', opponentName: 'Pulkka Mafia', us: 1, them: 0, playedAt: 1 }, { id: 'r', clubId: null, opponentName: 'Rivals', us: 1, them: 0, playedAt: 1, note: 'n' }],
+  }));
+  assert.deepEqual(d.results, [game({ id: 'r', us: 1, them: 0, playedAt: 1, note: 'n', players: [] })]);
+  assert.deepEqual(d.notes, { 'club:rivals': 'real', 'player:x': 'note' });
+  assert.deepEqual([d.club, d.onboarded, d.sharing, d.teammates], ['Us', true, 'unasked', ['Mate']]);
+  const sample = parseData(JSON.stringify({ version: 1, onboarded: true, myClub: { id: 's5', name: 'Saucer Pass Society' }, results: [], notes: {} }));
+  assert.deepEqual([sample.club, sample.onboarded], ['', false]);
+});
+
+test('backups round-trip, carry no sharing choice, and mark a teammate’s matches', () => {
+  const mine = data({ sharing: 'on', toUnshare: ['z'], results: [game({ id: '1', shared: 'x' })], notes: { 'club:rivals': 'mine' } });
+  assert.deepEqual(parseData(JSON.stringify(mine)), mine);
+  const b = backupOf(mine);
+  assert.deepEqual([b.sharing, b.toUnshare, b.results[0].shared], ['unasked', [], null]);
+  const other = data({ results: [game({ id: '1', us: 7 }), game({ id: '2' })], notes: { 'club:rivals': 'theirs' }, teammates: ['mate'] });
+  const m = mergeData({ ...mine, teammates: ['Mate'] }, other);
+  assert.deepEqual(m.results.map((r) => [r.id, r.us, r.own]), [['1', 2, true], ['2', 2, false]]);
+  assert.deepEqual([m.notes['club:rivals'], m.teammates, m.sharing], ['mine\ntheirs', ['Mate'], 'on']);
+  assert.equal(mergeData(m, other).notes['club:rivals'], 'mine\ntheirs');
+  assert.throws(() => parseData('{"hello":1}'));
+  assert.equal(parseData(JSON.stringify({ ...mine, results: [game({ us: 2, them: 2 })] })).results.length, 0);
 });
 
 test('lobby text survives misread characters, UI words and teammates', () => {
   const read = readLobby(['HOME', 'READY', 'LW SnipeLahtiBB', 'xT0eDragon', 'Kiekko_KaIle\nMyMate99', 'Pu1kka Mafia', 'NewGuy_11', 'My Club'],
-    ['SnipeLahti88', 'xToeDragon', 'Kiekko_Kalle'], ['Pulkka Mafia', 'My Club'], ['MyMate99'], 'My Club');
-  assert.deepEqual(read.tags, ['SnipeLahti88', 'xToeDragon', 'Kiekko_Kalle']);
-  assert.deepEqual(read.unsure, ['NewGuy_11']);
-  assert.equal(read.clubName, 'Pulkka Mafia');
-});
-
-test('ambiguous names are not guessed', () => {
+    ['SnipeLahti88', 'xToeDragon', 'Kiekko_Kalle'], ['Pulkka Mafia', 'My Club'], ['MyMate99'], 'My Club ');
+  assert.deepEqual(read, { tags: ['SnipeLahti88', 'xToeDragon', 'Kiekko_Kalle'], unsure: ['NewGuy_11'], clubName: 'Pulkka Mafia' });
   assert.equal(closest('GoalGus', ['GoalGuy', 'GoalGum']), null);
-  assert.equal(closest('zzzzzz', ['GoalGuy']), null);
 });
 
-test('club is decided by two or more players, never ours or a tie', () => {
-  assert.equal(likelyClub(['s1', 's1', 's2', null], null), 's1');
-  assert.equal(likelyClub(['s1', null], null), null);
-  assert.equal(likelyClub(['s1', 's1', 's2', 's2'], null), null);
-  assert.equal(likelyClub(['s1', 's1', 's2', 's2', 's2'], 's2'), 's1');
+test('a club is guessed from two or more players, never from a tie', () => {
+  assert.equal(likelyClub(['A', 'a', 'B', null]), 'A');
+  assert.equal(likelyClub(['A', null]), null);
+  assert.equal(likelyClub(['A', 'A', 'B', 'B']), null);
 });
 
-test('game plan handles an unknown lineup', async () => {
-  assert.deepEqual(gamePlan(null, []), []);
-  const c = (await s.getClub('s4'))!;
-  const l = await Promise.all(c.memberTags.map(async (t) => (await s.getPlayer(t))!));
-  assert.ok(gamePlan(c, l).length >= 3);
-  assert.ok(clubGames(c) > 0);
-});
-
-test('backups round-trip, merge without duplicates and reject junk', () => {
-  const a = { ...emptyData(), results: [res({ id: '1' })], notes: { 'club:s1': 'mine' } };
-  const b = { ...emptyData(), results: [res({ id: '1', us: 7 }), res({ id: '2' })], notes: { 'club:s1': 'theirs' } };
-  assert.deepEqual(parseData(JSON.stringify(a)), a);
-  const m = mergeData(a, b);
-  assert.deepEqual(m.results.map((r) => [r.id, r.us]), [['1', 1], ['2', 1]]);
-  assert.equal(m.notes['club:s1'], 'mine\ntheirs');
-  assert.equal(mergeData(m, b).notes['club:s1'], 'mine\ntheirs');
-  assert.throws(() => parseData('{"hello":1}'));
-  assert.equal(parseData(JSON.stringify({ ...a, results: [{ id: 'x', opponentName: 'y', us: 2, them: 2, playedAt: 1 }] })).results.length, 0);
-});
-
-test('setup shows for new users only, and importing a backup does not skip it', () => {
-  const old = (o: object) => parseData(JSON.stringify({ version: 1, results: [], ...o })).onboarded;
-  assert.equal(emptyData().onboarded, false);
-  assert.equal(old({}), false);
-  assert.equal(old({ myClub: { id: null, name: 'Mine' } }), true);
-  assert.equal(old({ results: [res({})] }), true);
-  assert.equal(old({ onboarded: true }), true);
-  assert.equal(mergeData(emptyData(), { ...emptyData(), onboarded: true }).onboarded, false);
+test('gamertags are added once', () => {
+  assert.deepEqual(['Mate', ' mate ', '', 'Two'].reduce(addTag, [] as string[]), ['Mate', 'Two']);
+  assert.equal(nameKey('  The   Club '), 'the club');
 });

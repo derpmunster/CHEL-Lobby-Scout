@@ -60,10 +60,10 @@ export function readLobby(lines: string[], knownTags: string[], knownClubs: stri
   return { tags: [...tags], unsure: [...unsure], clubName };
 }
 
-/** The club most of the scanned players belong to. Needs two players, so one matchmade player can't decide it. */
-export function likelyClub(clubIds: (string | null)[], myClubId: string | null): string | null {
-  const count = new Map<string, number>();
-  for (const id of clubIds) if (id && id !== myClubId) count.set(id, (count.get(id) ?? 0) + 1);
-  const [first, second] = [...count].sort((a, b) => b[1] - a[1]);
-  return first && first[1] >= 2 && first[1] !== second?.[1] ? first[0] : null;
+/** The club most of the scanned players were last met with. Needs two players, so one matchmade player can't decide it. */
+export function likelyClub(clubs: (string | null)[]): string | null {
+  const count = new Map<string, { name: string; n: number }>();
+  for (const name of clubs) if (name) { const k = name.toLowerCase(); count.set(k, { name: count.get(k)?.name ?? name, n: (count.get(k)?.n ?? 0) + 1 }); }
+  const [first, second] = [...count.values()].sort((a, b) => b.n - a.n);
+  return first && first.n >= 2 && first.n !== second?.n ? first.name : null;
 }

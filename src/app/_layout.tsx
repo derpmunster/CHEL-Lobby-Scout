@@ -25,12 +25,10 @@ function Screens() {
       </Stack.Protected>
       <Stack.Protected guard={onboarded}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Lobby Scout' }} />
-        <Stack.Screen name="report" options={{ title: 'Scouting report' }} />
-        <Stack.Screen name="club/[id]" options={{ title: 'Club' }} />
+        <Stack.Screen name="club/[name]" options={{ title: 'Club' }} />
         <Stack.Screen name="player/[tag]" options={{ title: 'Player' }} />
-        <Stack.Screen name="match/[club]/[id]" options={{ title: 'Match' }} />
-        <Stack.Screen name="compare" options={{ title: 'Compare' }} />
-        <Stack.Screen name="result" options={{ title: 'Result', presentation: 'modal' }} />
+        <Stack.Screen name="result" options={{ title: 'Match', presentation: 'modal' }} />
+        <Stack.Screen name="share" options={{ title: 'Sharing', presentation: 'modal' }} />
       </Stack.Protected>
     </Stack>
   );

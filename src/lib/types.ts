@@ -1,55 +1,34 @@
-export type Position = 'C' | 'LW' | 'RW' | 'LD' | 'RD' | 'G';
-
-export interface Skater {
-  games: number; goals: number; assists: number; plusMinus: number;
-  shots: number; hits: number; takeaways: number; giveaways: number; passPct: number;
-}
-export interface Goalie { games: number; savePct: number; gaa: number; shutouts: number }
-
-export interface Player {
-  gamertag: string;
-  clubId: string | null;
-  position: Position;
-  gamesByPosition: Partial<Record<Position, number>>;
-  skater: Skater | null;
-  goalie: Goalie | null;
-}
-
-export interface MatchLine {
-  gamertag: string; position: Position; goals: number; assists: number;
-  shots: number; hits: number; saves?: number; shotsAgainst?: number;
-}
-export interface MatchSide {
-  clubId: string; name: string; goals: number; shots: number; hits: number;
-  attackSeconds: number; passPct: number; ppGoals: number; ppChances: number;
-  players: MatchLine[];
-}
-export interface Match { id: string; endedAt: number; overtime: boolean; us: MatchSide; them: MatchSide }
-
-export interface Club {
-  id: string; name: string; division: number;
-  wins: number; losses: number; otLosses: number;
-  goalsFor: number; goalsAgainst: number;
-  memberTags: string[];
-  /** Newest first. EA's feed only ever returns the last five. */
-  recentMatches: Match[];
-}
-
-/** A result the user typed in after a game. The only source of head-to-head history. */
+/** A match the user saved. Only club names, score, overtime and date can ever be shared. */
 export interface SavedResult {
-  id: string; clubId: string | null; opponentName: string; playedAt: number;
-  us: number; them: number; overtime: boolean; note: string;
+  id: string;
+  /** The user's club when the match was saved. */
+  club: string;
+  opponentName: string;
+  playedAt: number;
+  us: number;
+  them: number;
+  overtime: boolean;
+  /** Stays on the phone. */
+  note: string;
+  /** Opposing gamertags. Stays on the phone. */
+  players: string[];
+  /** False for matches that came from a teammate's backup. Those are theirs to share, not ours. */
+  own: boolean;
+  /** What the server last received, so edits can be spotted. Null if never shared. */
+  shared: string | null;
 }
 
 export interface AppData {
-  version: 1;
+  version: 2;
   /** False until the user finishes or skips the first-launch setup. */
   onboarded: boolean;
-  myClub: { id: string | null; name: string };
+  club: string;
   teammates: string[];
   results: SavedResult[];
+  /** Keys are `club:<name>` and `player:<gamertag>`, in lower case. */
   notes: Record<string, string>;
-  seenClubs: string[];
-  seenPlayers: string[];
-  scans: { id: string; at: number; clubId: string | null; tags: string[] }[];
+  /** Nothing is uploaded unless this is 'on'. */
+  sharing: 'unasked' | 'on' | 'off';
+  /** Ids of shared matches the user deleted, waiting to be removed from the server. */
+  toUnshare: string[];
 }

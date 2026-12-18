@@ -2,7 +2,9 @@
 
 Scouts CHEL lobbies and gives you info on the match. A phone app for iPhone and Android.
 
-**Stats are sample data.** Clubs and players in `src/data/sample.ts` are made up. Your saved results, notes and teammates are real and stay on your phone.
+You save the score after each match. Next time you meet that club, the app shows your record, notes and the players you've faced. It never connects to EA.
+
+**Gamertags, notes and photos stay on the phone.** Club names, scores, overtime and dates can be shared, but only if the user says yes.
 
 ## Run it
 
@@ -37,15 +39,21 @@ npm run typecheck
 | Path | What it does |
 |---|---|
 | `src/app/` | Screens |
-| `src/lib/analysis.ts` | Grades, win estimate, head-to-head, game plan |
+| `src/lib/analysis.ts` | Records, clubs met, players met |
 | `src/lib/lobby.ts` | Turns photo text into gamertags and a club |
 | `src/lib/store.ts` | Saved data, backups and merging |
-| `src/data/source.ts` | The one place stats come from |
+| `src/lib/sharing.ts` | What may be uploaded, and when. `SharedGame` is the full list |
+| `src/lib/server.ts` | Connection to Supabase |
+| `supabase/migrations/` | The shared database and its access rules |
 
-## Adding live stats
+## Turning on sharing
 
-Write a `StatsSource` (see `src/data/source.ts`) and change the `stats` line. Nothing else depends on where stats come from, except that `searchPlayers('')` and `searchClubs('')` return every known name for matching photo text. A live source can return `[]` there, and scanned names then go to the "tap to add" list.
+Until this is done, the app hides everything about sharing.
 
-EA's stats feed is unofficial and EA's rules ban automated access, so get EA's answer first. Look things up only when the user asks, and don't poll.
+1. Create a Supabase project and run the files in `supabase/migrations/`.
+2. Turn on **anonymous sign-ins** in the project's authentication settings.
+3. Copy `.env.example` to `.env.local`, fill in the two values and restart `npx expo start`.
+
+If you change what is shared, change `SharedGame` and the consent text in `src/ui/Sharing.tsx` together, and ask users again.
 
 Not affiliated with or endorsed by Electronic Arts or the NHL.

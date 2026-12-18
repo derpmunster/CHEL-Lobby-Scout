@@ -2,44 +2,52 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, Switch, Text, View } from 'react-native';
-import { stats } from '../data/source';
-import { newId } from '../lib/store';
+import { clubsMet, nameKey } from '../lib/analysis';
+import { server } from '../lib/server';
+import { addTag, deleteResult, newId, saveResult } from '../lib/store';
 import type { SavedResult } from '../lib/types';
+import { Chips } from '../ui/Chips';
 import { useData } from '../ui/DataProvider';
 import { day } from '../ui/format';
-import { useLookup } from '../ui/hooks';
 import { Button, Card, ConfirmDelete, Field, List, Notice, P, Row, Screen } from '../ui/kit';
 import { c } from '../ui/theme';
 
 const DAY = 86_400_000;
-export default function ResultForm() {
+const parse = (json?: string): string[] => { try { const v: unknown = JSON.parse(json ?? '[]'); return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []; } catch { return []; } };
+
+export default function MatchForm() {
   const router = useRouter();
-  const q = useLocalSearchParams<{ edit?: string; opponent?: string; name?: string }>();
+  const q = useLocalSearchParams<{ edit?: string; opponent?: string; players?: string }>();
   const { data, update } = useData();
-  const old = data.results.find((r) => r.id === q.edit);
-  const [name, setName] = useState(old?.opponentName ?? q.name ?? '');
-  const [clubId, setClubId] = useState<string | null>(old ? old.clubId : q.opponent && !q.opponent.startsWith('name:') ? q.opponent : null);
+  // Read once: after a delete the match is gone, but this screen is still closing.
+  const [old] = useState(() => data.results.find((r) => r.id === q.edit));
+  const [name, setName] = useState(old?.opponentName ?? q.opponent ?? '');
   const [us, setUs] = useState(old?.us ?? 0);
   const [them, setThem] = useState(old?.them ?? 0);
   const [overtime, setOvertime] = useState(old?.overtime ?? false);
   const [playedAt, setPlayedAt] = useState(old?.playedAt ?? Date.now());
   const [note, setNote] = useState(old?.note ?? '');
-  const found = useLookup(name.trim().toLowerCase(), () => (name.trim().length < 2 ? Promise.resolve([]) : stats.searchClubs(name)));
-  const suggestions = clubId ? [] : (found.value ?? []).filter((x) => x.id !== data.myClub.id).slice(0, 4);
+  const [players, setPlayers] = useState(old?.players ?? parse(q.players));
+  const [tag, setTag] = useState('');
+  const ideas = name.trim().length < 2 ? [] : clubsMet(data.results).filter((m) => nameKey(m.name).includes(nameKey(name)) && nameKey(m.name) !== nameKey(name)).slice(0, 3);
 
-  const problem = !name.trim() ? 'Add the opponent’s name.' : us === them ? 'A game can’t end level. Change the score.'
-    : overtime && Math.abs(us - them) !== 1 ? 'An overtime game is decided by one goal.' : null;
+  const problem = !name.trim() ? 'Add the opponent’s name.' : data.club.trim() && nameKey(name) === nameKey(data.club) ? 'That’s your own club.'
+    : us === them ? 'A game can’t end level. Change the score.' : overtime && Math.abs(us - them) !== 1 ? 'An overtime game is decided by one goal.' : null;
+  const addPlayer = () => { setPlayers((p) => addTag(p, tag)); setTag(''); };
 
   function save() {
-    const result: SavedResult = { id: old?.id ?? newId(), clubId, opponentName: name.trim(), us, them, overtime, playedAt, note: note.trim() };
-    update((d) => ({ ...d, results: old ? d.results.map((r) => (r.id === old.id ? result : r)) : [...d.results, result] }));
-    router.back();
+    const match: SavedResult = {
+      id: old?.id ?? newId(), club: old?.club || data.club.trim(), opponentName: name.trim().replace(/\s+/g, ' '), us, them, overtime, playedAt,
+      note: note.trim(), players: addTag(players, tag), own: old?.own ?? true, shared: old?.shared ?? null,
+    };
+    update((d) => saveResult(d, match));
+    if (server && !old && data.sharing === 'unasked') router.replace('/share'); else router.back();
   }
   return (
     <Screen>
-      <Stack.Screen options={{ title: old ? 'Edit result' : 'Save a result' }} />
-      <Field label="Opponent" value={name} onChangeText={(t) => { setName(t); setClubId(null); }} placeholder="Club name" autoCorrect={false} />
-      {suggestions.length > 0 && <List>{suggestions.map((x) => <Row key={x.id} title={x.name} detail={`Division ${x.division}`} onPress={() => { setName(x.name); setClubId(x.id); }} />)}</List>}
+      <Stack.Screen options={{ title: old ? 'Edit match' : 'Save a match' }} />
+      <Field label="Opponent" value={name} onChangeText={setName} placeholder="Club name" maxLength={40} autoCorrect={false} />
+      {ideas.length > 0 && <List>{ideas.map((m) => <Row key={m.name} title={m.name} onPress={() => setName(m.name)} />)}</List>}
       <View style={{ flexDirection: 'row', gap: 12 }}>
         <Goals label="Us" value={us} onChange={setUs} /><Goals label="Them" value={them} onChange={setThem} />
       </View>
@@ -56,10 +64,13 @@ export default function ResultForm() {
           </View>
         </View>
       </Card>
-      <Field label="Note" value={note} onChangeText={setNote} placeholder="What decided it?" multiline />
       {problem && (us > 0 || them > 0 || !!old) && <Notice>{problem}</Notice>}
-      <Button label={old ? 'Save changes' : 'Save result'} disabled={!!problem} onPress={save} />
-      {old && <ConfirmDelete label="Delete result" question="Delete this result? It also leaves your record against them." onConfirm={() => { update((d) => ({ ...d, results: d.results.filter((r) => r.id !== old.id) })); router.back(); }} />}
+      <Button label={old ? 'Save changes' : 'Save match'} disabled={!!problem} onPress={save} />
+      <P muted>Optional, and only on this phone:</P>
+      <Field label="Note" value={note} onChangeText={setNote} placeholder="What decided it?" multiline />
+      <Field label="Opposing players" value={tag} onChangeText={setTag} placeholder="Add a gamertag" autoCapitalize="none" autoCorrect={false} returnKeyType="done" onSubmitEditing={addPlayer} submitBehavior="submit" />
+      {players.length > 0 && <Chips label="Remove" icon="close" items={players} onPress={(t) => setPlayers((p) => p.filter((x) => x !== t))} />}
+      {old && <ConfirmDelete label="Delete match" question={`Delete this match? It also leaves your record against them${old.shared ? ', and the shared record' : ''}.`} onConfirm={() => { update((d) => deleteResult(d, old.id)); router.back(); }} />}
     </Screen>
   );
 }

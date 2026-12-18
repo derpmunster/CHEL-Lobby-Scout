@@ -2,12 +2,10 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState, type ReactNode } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { Grade } from '../lib/analysis';
-import { stats } from '../data/source';
 import { useData } from './DataProvider';
-import { c, gradeColor } from './theme';
+import { c } from './theme';
 
-export function Screen({ title, children, sample = false }: { title?: string; children: ReactNode; sample?: boolean }) {
+export function Screen({ title, children }: { title?: string; children: ReactNode }) {
   const insets = useSafeAreaInsets();
   const { problem } = useData();
   return (
@@ -15,7 +13,6 @@ export function Screen({ title, children, sample = false }: { title?: string; ch
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[s.body, { paddingTop: title ? insets.top + 20 : 16, paddingBottom: insets.bottom + 32 }]}>
         {title && <Text style={s.title} accessibilityRole="header">{title}</Text>}
         {problem && <Notice tone="bad">{problem}</Notice>}
-        {sample && stats.isSample && <Notice>Sample stats. These clubs and players are made up.</Notice>}
         {children}
       </ScrollView>
     </KeyboardAvoidingView>
@@ -37,7 +34,7 @@ export function Button({ label, onPress, kind = 'main', icon, disabled }: {
 }) {
   const color = kind === 'main' ? c.onIce : kind === 'danger' ? c.red : c.ice;
   return (
-    <Pressable accessibilityRole="button" accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress}
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress}
       style={({ pressed }) => [s.button, kind === 'main' && s.buttonMain, pressed && { opacity: 0.7 }, disabled && { opacity: 0.4 }]}>
       {icon && <Ionicons name={icon} size={20} color={color} />}
       <Text style={[s.buttonText, { color }]}>{label}</Text>
@@ -57,26 +54,6 @@ export function Field({ label, ...props }: TextInputProps & { label: string }) {
     <View style={{ gap: 6 }}>
       <Text style={s.label}>{label}</Text>
       <TextInput accessibilityLabel={label} placeholderTextColor={c.muted} {...props} style={[s.input, props.multiline && { minHeight: 88, textAlignVertical: 'top' }]} />
-    </View>
-  );
-}
-
-export function Segments<T extends string>({ options, value, onChange }: { options: [T, string][]; value: T; onChange: (v: T) => void }) {
-  return (
-    <View style={s.segments} accessibilityRole="tablist">
-      {options.map(([v, label]) => (
-        <Pressable key={v} accessibilityRole="tab" accessibilityState={{ selected: v === value }} onPress={() => onChange(v)} style={[s.segment, v === value && { backgroundColor: c.raised }]}>
-          <Text style={[s.p, { fontWeight: '600', color: v === value ? c.text : c.muted }]}>{label}</Text>
-        </Pressable>
-      ))}
-    </View>
-  );
-}
-
-export function GradeMark({ grade, large = false }: { grade: Grade; large?: boolean }) {
-  return (
-    <View accessible accessibilityLabel={grade === '–' ? 'Too few games to grade' : `Grade ${grade}`} style={[s.grade, large && s.gradeLarge, { borderColor: gradeColor[grade] }]}>
-      <Text style={{ color: gradeColor[grade], fontWeight: '800', fontSize: large ? 26 : 16 }}>{grade}</Text>
     </View>
   );
 }
@@ -112,41 +89,6 @@ export function Figures({ items }: { items: [label: string, value: string][] }) 
   );
 }
 
-export interface Versus { label: string; a: number; b: number; show: (n: number) => string; lowerIsBetter?: boolean }
-/** Two values side by side. The better one is brighter and bold. */
-export function VersusTable({ a, b, rows }: { a: string; b: string; rows: Versus[] }) {
-  return (
-    <Card>
-      <View style={s.vs}><Text style={[s.vsSide, s.rowTitle]}>{a}</Text><Text style={s.vsMid} /><Text style={[s.vsSide, s.rowTitle, { textAlign: 'right' }]}>{b}</Text></View>
-      {rows.map((r) => {
-        const aWins = r.lowerIsBetter ? r.a < r.b : r.a > r.b;
-        const bWins = r.lowerIsBetter ? r.b < r.a : r.b > r.a;
-        return (
-          <View key={r.label} style={s.vs} accessible accessibilityLabel={`${r.label}: ${a} ${r.show(r.a)}, ${b} ${r.show(r.b)}`}>
-            <Text style={[s.vsSide, s.num, aWins && s.better]}>{r.show(r.a)}</Text>
-            <Text style={[s.vsMid, s.small, s.muted]}>{r.label}</Text>
-            <Text style={[s.vsSide, s.num, { textAlign: 'right' }, bWins && s.better]}>{r.show(r.b)}</Text>
-          </View>
-        );
-      })}
-    </Card>
-  );
-}
-
-export function ChanceBar({ chance, a, b, caption }: { chance: number; a: string; b: string; caption: string }) {
-  const mine = Math.round(chance * 100);
-  return (
-    <Card>
-      <View style={s.vs}>
-        <Text style={[s.vsSide, s.p]}><Text style={s.better}>{mine}%</Text> {a}</Text>
-        <Text style={[s.vsSide, s.p, { textAlign: 'right' }]}>{b} <Text style={s.better}>{100 - mine}%</Text></Text>
-      </View>
-      <View style={s.bar}><View style={{ width: `${mine}%`, backgroundColor: c.ice }} /></View>
-      <Text style={[s.small, s.muted]}>{caption}</Text>
-    </Card>
-  );
-}
-
 export function NoteEditor({ storeKey, placeholder }: { storeKey: string; placeholder: string }) {
   const { data, update } = useData();
   return (
@@ -175,20 +117,10 @@ const s = StyleSheet.create({
   buttonMain: { backgroundColor: c.ice, borderColor: c.ice },
   buttonText: { fontSize: 16, fontWeight: '700' },
   input: { backgroundColor: c.card, borderColor: c.line, borderWidth: 1, borderRadius: 12, color: c.text, fontSize: 16, paddingHorizontal: 14, paddingVertical: 12, minHeight: 48 },
-  segments: { flexDirection: 'row', backgroundColor: c.card, borderRadius: 12, padding: 4 },
-  segment: { flex: 1, minHeight: 40, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
-  grade: { width: 40, height: 40, borderRadius: 20, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
-  gradeLarge: { width: 68, height: 68, borderRadius: 34, borderWidth: 3 },
   list: { backgroundColor: c.card, borderRadius: 14, overflow: 'hidden' },
   row: { minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.line },
   rowTitle: { color: c.text, fontSize: 16, fontWeight: '600' },
   figures: { flexDirection: 'row', flexWrap: 'wrap', backgroundColor: c.card, borderRadius: 14, paddingVertical: 8 },
   figure: { width: '33.33%', padding: 12 },
   figureValue: { color: c.text, fontSize: 22, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  vs: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  vsSide: { flex: 1 },
-  vsMid: { flex: 1.1, textAlign: 'center' },
-  num: { color: c.muted, fontSize: 16, fontVariant: ['tabular-nums'] },
-  better: { color: c.text, fontWeight: '800' },
-  bar: { height: 10, borderRadius: 5, overflow: 'hidden', backgroundColor: c.line, flexDirection: 'row' },
 });
