@@ -5,23 +5,23 @@ import { addTag, mergeData, parseData } from '../lib/store';
 import { pickBackup } from './backup';
 import { useData } from './DataProvider';
 import { count } from './format';
-import { Button, Field, H, List, Notice, P, Row } from './kit';
-import { c } from './theme';
+import { Button, Field, List, Notice, Row } from './kit';
+import { useTheme } from './theme';
 
-/** Club and teammates. Changes save as you type. `draft` is the gamertag being typed, so the screen can save it on Continue. */
-export function TeamForm({ draft, setDraft }: { draft: string; setDraft: (t: string) => void }) {
+/** Teammates' gamertags, added one at a time. With `onDone` it ends in a Done button that also keeps a half-typed name. */
+export function Teammates({ onDone }: { onDone?: () => void }) {
+  const c = useTheme();
   const { data, update } = useData();
+  const [draft, setDraft] = useState('');
   const addMate = () => { update((d) => ({ ...d, teammates: addTag(d.teammates, draft) })); setDraft(''); };
   return (
     <>
-      <Field label="Your club" value={data.club} placeholder="Club name" maxLength={40} autoCorrect={false} onChangeText={(club) => update((d) => ({ ...d, club }))} />
-      <H>Your players</H>
-      <P muted>Add yourself and your teammates. Scans skip these names, so you only see opponents.</P>
-      <Field label="Add a gamertag" value={draft} onChangeText={setDraft} placeholder="Gamertag" autoCapitalize="none" autoCorrect={false} onSubmitEditing={addMate} submitBehavior="submit" returnKeyType="done" />
-      <Button label="Add player" icon="add" kind="plain" disabled={!draft.trim()} onPress={addMate} />
+      <Field label="Add a teammate" value={draft} onChangeText={setDraft} placeholder="Gamertag" autoCapitalize="none" autoCorrect={false} onSubmitEditing={addMate} submitBehavior="submit" returnKeyType="done" />
+      <Button label="Add teammate" icon="add" kind="plain" disabled={!draft.trim()} onPress={addMate} />
       {data.teammates.length > 0 && <List>{data.teammates.map((t) => <Row key={t} title={t} right={
         <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${t}`} hitSlop={8} style={{ padding: 8 }} onPress={() => update((d) => ({ ...d, teammates: d.teammates.filter((x) => x !== t) }))}>
           <Ionicons name="close" size={20} color={c.muted} /></Pressable>} />)}</List>}
+      {onDone && <Button label="Done" onPress={() => { addMate(); onDone(); }} />}
     </>
   );
 }

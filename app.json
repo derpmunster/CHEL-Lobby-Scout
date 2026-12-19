@@ -5,13 +5,13 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "dark",
+    "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#0D181E",
+        "backgroundColor": "#0D2C6B",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
@@ -23,14 +23,14 @@
       "output": "single"
     },
     "scheme": "lobbyscout",
-    "backgroundColor": "#0D181E",
+    "backgroundColor": "#0D2C6B",
     "plugins": [
       "expo-router",
       [
         "expo-image-picker",
         {
-          "cameraPermission": "Lobby Scout uses the camera to read player names in the lobby.",
-          "photosPermission": "Lobby Scout reads player names from the screenshot you choose.",
+          "cameraPermission": "Lobby Scout uses the camera to read names and scores from your screen. Photos stay on your phone.",
+          "photosPermission": "Lobby Scout reads names and scores from the screenshot you choose. It stays on your phone.",
           "microphonePermission": false
         }
       ],

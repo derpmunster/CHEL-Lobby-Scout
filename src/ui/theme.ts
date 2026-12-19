@@ -1,5 +1,10 @@
-export const c = {
-  bg: '#0D181E', card: '#15242C', raised: '#1E323C', line: '#2A414C',
-  text: '#EAF2F4', muted: '#9DB2BB', ice: '#86D0EE', onIce: '#06202C',
-  red: '#FF8A7A', win: '#7FD6A0', warn: '#F0C46C',
-};
+import { useColorScheme } from 'react-native';
+import { useData } from './DataProvider';
+import { dark, light, type Palette } from './palette';
+
+/** The colours to use now: the user's choice in the Team tab, or the phone's setting. */
+export function useTheme(): Palette {
+  const phone = useColorScheme();
+  const { look } = useData().data;
+  return (look === 'auto' ? phone === 'dark' : look === 'dark') ? dark : light;
+}

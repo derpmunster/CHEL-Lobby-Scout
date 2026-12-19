@@ -44,7 +44,7 @@ export function ShareQuestion({ onDone }: { onDone?: () => void }) {
       <P>Help build a shared record of EASHL clubs. Everyone using Lobby Scout can then see how a club has done, even before they’ve met it.</P>
       <Card>
         <P>Shared with everyone: both club names, the score, overtime, and when you played.</P>
-        <P>Stays on your phone: gamertags, notes and photos.</P>
+        <P>Stays on your phone: gamertags, player results, notes and photos.</P>
       </Card>
       <P muted>{`${saved ? `This includes ${saved === 1 ? 'the match' : `all ${saved} matches`} you’ve already saved. ` : ''}Your uploads are stored under a random ID, not your name, and other users can’t see who uploaded what. You can stop or delete your uploads at any time in the Team tab.`}</P>
       <Button label="Share my scores" onPress={() => answer('on')} />

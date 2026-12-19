@@ -2,7 +2,6 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { emptyData, parseData } from '../lib/store';
 import type { AppData } from '../lib/types';
-import { SharingProvider } from './Sharing';
 
 const KEY = 'lobby-scout';
 interface Store { data: AppData; update: (change: (d: AppData) => AppData) => void; problem: string | null }
@@ -38,7 +37,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(() => (data ? { data, update, problem } : null), [data, update, problem]);
-  return value ? <Context.Provider value={value}><SharingProvider>{children}</SharingProvider></Context.Provider> : null;
+  return value ? <Context.Provider value={value}>{children}</Context.Provider> : null;
 }
 
 export function useData(): Store {

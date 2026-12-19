@@ -2,9 +2,9 @@
 
 Scouts CHEL lobbies and gives you info on the match. A phone app for iPhone and Android.
 
-You save the score after each match. Next time you meet that club, the app shows your record, notes and the players you've faced. It never connects to EA.
+After each match, take a photo of the **Player Summary** screen. The app reads the score and every player's goals, assists and saves from it. Next time you meet that club, it shows your record, notes and what their players have done. It never connects to EA.
 
-**Gamertags, notes and photos stay on the phone.** Club names, scores, overtime and dates can be shared, but only if the user says yes.
+**Gamertags, player results, notes and photos stay on the phone.** Club names, scores, overtime and dates can be shared, but only if the user says yes.
 
 ## Run it
 
@@ -17,15 +17,15 @@ npx expo start
 
 Open **Expo Go** on your phone and scan the QR code, with the phone and computer on the same Wi-Fi. Press `w` in the terminal to open it in a browser instead.
 
-In Expo Go you type the names. **Reading names from a photo needs a development build**, because Expo Go doesn't include the text reader:
+## How photos are read
 
-```bash
-npx expo run:android                                      # Android Studio
-npx expo run:ios                                          # Mac with Xcode
-npx eas-cli@latest build --profile development            # Expo's cloud; run `eas build:configure` first
-```
+`assets/reader.html` holds a small text-reading engine that runs on the phone in a hidden web view, also in Expo Go. Its security policy blocks all connections, so a photo can't leave the phone.
 
-Photos are read on the phone and never uploaded.
+Reading takes two passes. The first finds the table headers and gamertags, which show how the photo is tilted. The second reads each number again at its exact spot. Goals are checked against the score, and saves against the save percentage.
+
+The layouts of both screens come from **NHL 26**. If NHL 27 moves things, the numbers to change are at the top of `src/lib/summary.ts` and in `readLobby` in `src/lib/lobby.ts`.
+
+To change or update the engine, edit `tools/reader/` and run `node tools/reader/build.mjs`. It uses [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) (MIT, Microsoft) and [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR) models (Apache 2.0).
 
 ## Check it
 
@@ -39,8 +39,12 @@ npm run typecheck
 | Path | What it does |
 |---|---|
 | `src/app/` | Screens |
-| `src/lib/analysis.ts` | Records, clubs met, players met |
-| `src/lib/lobby.ts` | Turns photo text into gamertags and a club |
+| `src/ui/palette.ts` | Light, dark and scoreboard colours. Tests check they stay readable |
+| `src/ui/rink.tsx` | Hockey elements: rink header, scoreboard, crests, pucks, jersey |
+| `src/lib/analysis.ts` | Records, clubs and players met, player totals |
+| `src/lib/summary.ts` | Turns a photo of the score screen into scores and player results |
+| `src/lib/lobby.ts` | Turns a photo of the lobby into gamertags and a club |
+| `src/ui/Reader.tsx` | Runs the text reader |
 | `src/lib/store.ts` | Saved data, backups and merging |
 | `src/lib/sharing.ts` | What may be uploaded, and when. `SharedGame` is the full list |
 | `src/lib/server.ts` | Connection to Supabase |

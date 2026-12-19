@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { against, clubsMet, lastClubOf, nameKey, recordText, tally } from '../src/lib/analysis';
-import { closest, likelyClub, readLobby } from '../src/lib/lobby';
+import { against, clubsMet, lastClubOf, nameKey, playerTotals, recordText, sameMatch, tally } from '../src/lib/analysis';
+import { closest, likelyClub } from '../src/lib/lobby';
 import { sync, toShared, waiting, type Server, type SharedGame } from '../src/lib/sharing';
-import { addTag, backupOf, deleteResult, emptyData, mergeData, parseData, saveResult } from '../src/lib/store';
-import type { AppData, SavedResult } from '../src/lib/types';
+import { addTag, backupOf, deleteResult, emptyData, mergeData, parseData, playingNow, saveResult } from '../src/lib/store';
+import type { AppData, PlayerLine, SavedResult } from '../src/lib/types';
 
+const line = (o: Partial<PlayerLine> = {}): PlayerLine => ({ tag: 'SecretLine', side: 'them', position: 'C', goals: 1, assists: 0, saves: null, savePct: null, ...o });
 const game = (o: Partial<SavedResult> = {}): SavedResult => ({
-  id: 'a', club: 'Us', opponentName: 'Rivals', playedAt: 1e12, us: 2, them: 1, overtime: false, note: 'secret note', players: ['SecretTag'], own: true, shared: null, ...o,
+  id: 'a', club: 'Us', opponentName: 'Rivals', playedAt: 1e12, us: 2, them: 1, overtime: false, note: 'secret note', players: ['SecretTag'], lines: [line()], own: true, shared: null, ...o,
 });
 const data = (o: Partial<AppData> = {}): AppData => ({ ...emptyData(), club: 'Us', ...o });
 const fake = () => {
@@ -78,7 +79,7 @@ test('version 1 data loses the made-up clubs and keeps what was typed', () => {
     notes: { 'club:s1': 'fake', 'club:name:rivals': 'real', 'player:x': 'note' },
     results: [{ id: 'f', clubId: 's1', opponentName: 'Pulkka Mafia', us: 1, them: 0, playedAt: 1 }, { id: 'r', clubId: null, opponentName: 'Rivals', us: 1, them: 0, playedAt: 1, note: 'n' }],
   }));
-  assert.deepEqual(d.results, [game({ id: 'r', us: 1, them: 0, playedAt: 1, note: 'n', players: [] })]);
+  assert.deepEqual(d.results, [game({ id: 'r', us: 1, them: 0, playedAt: 1, note: 'n', players: [], lines: [] })]);
   assert.deepEqual(d.notes, { 'club:rivals': 'real', 'player:x': 'note' });
   assert.deepEqual([d.club, d.onboarded, d.sharing, d.teammates], ['Us', true, 'unasked', ['Mate']]);
   const sample = parseData(JSON.stringify({ version: 1, onboarded: true, myClub: { id: 's5', name: 'Saucer Pass Society' }, results: [], notes: {} }));
@@ -99,11 +100,32 @@ test('backups round-trip, carry no sharing choice, and mark a teammate’s match
   assert.equal(parseData(JSON.stringify({ ...mine, results: [game({ us: 2, them: 2 })] })).results.length, 0);
 });
 
-test('lobby text survives misread characters, UI words and teammates', () => {
-  const read = readLobby(['HOME', 'READY', 'LW SnipeLahtiBB', 'xT0eDragon', 'Kiekko_KaIle\nMyMate99', 'Pu1kka Mafia', 'NewGuy_11', 'My Club'],
-    ['SnipeLahti88', 'xToeDragon', 'Kiekko_Kalle'], ['Pulkka Mafia', 'My Club'], ['MyMate99'], 'My Club ');
-  assert.deepEqual(read, { tags: ['SnipeLahti88', 'xToeDragon', 'Kiekko_Kalle'], unsure: ['NewGuy_11'], clubName: 'Pulkka Mafia' });
+test('names are matched despite misread characters, but never guessed between two', () => {
+  assert.equal(closest('LW_SnipeLahtiBB'.slice(3), ['SnipeLahti88', 'Other']), 'SnipeLahti88');
   assert.equal(closest('GoalGus', ['GoalGuy', 'GoalGum']), null);
+});
+
+test('player results add up over matches, and bad ones are dropped on loading', () => {
+  const g = [
+    game({ id: '1', us: 3, them: 1, lines: [line({ tag: 'Me', side: 'us', goals: 2, assists: 1 }), line({ tag: 'Wall', side: 'us', position: 'G', goals: 0, saves: 19, savePct: 0.95 }), line()] }),
+    game({ id: '2', us: 1, them: 2, playedAt: 2e12, lines: [line({ tag: 'me ', side: 'us', goals: 0, assists: 1 }), line({ tag: 'Wall', side: 'us', position: 'G', goals: 0, saves: 18, savePct: null })] }),
+  ];
+  const [me, wall] = playerTotals(g, 'us');
+  assert.deepEqual([me.games, me.goals, me.assists, me.inGoal], [2, 2, 2, 0]);
+  assert.deepEqual([wall.games, wall.saves, wall.shots], [2, 37, 40]);
+  assert.equal(playerTotals(g, 'them')[0].tag, 'SecretLine');
+  const loaded = parseData(JSON.stringify(data({ results: [{ ...g[0], lines: [...g[0].lines, { tag: '', side: 'us' }, { tag: 'X', side: 'bench' }, { tag: 'Y', side: 'us', goals: -4, savePct: 9 }] as never }] })));
+  assert.deepEqual(loaded.results[0].lines.slice(3), [line({ tag: 'Y', side: 'us', position: '', goals: 0 })]);
+  const before = { ...game(), lines: undefined };
+  assert.deepEqual(parseData(JSON.stringify({ ...data(), results: [before] })).results[0].lines, []);
+});
+
+test('a match that two teammates saved from the score screen is counted once', () => {
+  const lines = [line({ tag: 'Ma_te', side: 'us' }), line({ tag: 'B', side: 'us', assists: 2 }), line({ tag: 'C' })];
+  const other = game({ id: 'theirs', lines: lines.map((l) => ({ ...l, tag: l.tag.replace('_', ' ') })) });
+  assert.ok(sameMatch(game({ lines }), other));
+  assert.equal(mergeData(data({ results: [game({ lines })] }), data({ results: [other, game({ id: 'new', us: 5, lines })] })).results.length, 2);
+  assert.equal(mergeData(data({ results: [game({ lines: [] })] }), data({ results: [game({ id: 'typed', lines: [] })] })).results.length, 2);
 });
 
 test('a club is guessed from two or more players, never from a tie', () => {
@@ -115,4 +137,29 @@ test('a club is guessed from two or more players, never from a tie', () => {
 test('gamertags are added once', () => {
   assert.deepEqual(['Mate', ' mate ', '', 'Two'].reduce(addTag, [] as string[]), ['Mate', 'Two']);
   assert.equal(nameKey('  The   Club '), 'the club');
+});
+
+test('the current opponent survives a restart, clears when its score is saved, and expires', () => {
+  const d = parseData(JSON.stringify(data({ current: { name: 'Rivals', players: ['x'], at: 1000 } })));
+  assert.equal(playingNow(d, 2000)?.name, 'Rivals');
+  assert.equal(playingNow(d, 1000 + 4 * 3_600_000), null);
+  assert.equal(saveResult(d, game({ opponentName: 'rivals ' })).current, null);
+  assert.equal(saveResult(d, game({ opponentName: 'Other' })).current?.name, 'Rivals');
+  assert.equal(backupOf(d).current, null);
+});
+
+test('whoever sends a backup becomes a teammate, and the user never does', () => {
+  const m = mergeData(data({ me: 'Me' }), data({ me: 'Sender', teammates: ['me', 'Third'] }));
+  assert.deepEqual([m.me, m.teammates], ['Me', ['Third', 'Sender']]);
+});
+
+test('data saved before gamertags were asked for still loads', () => {
+  const d = parseData(JSON.stringify({ version: 2, onboarded: true, club: 'Us', results: [], teammates: ['Mate'] }));
+  assert.deepEqual([d.me, d.teamAsked, d.current, d.teammates], ['', false, null, ['Mate']]);
+});
+
+test('the look setting is kept, and anything odd falls back to the phone', () => {
+  assert.equal(parseData(JSON.stringify(data({ look: 'dark' }))).look, 'dark');
+  assert.equal(parseData(JSON.stringify({ ...data(), look: 'pink' })).look, 'auto');
+  assert.equal(mergeData(data({ look: 'light' }), data({ look: 'dark' })).look, 'light');
 });
